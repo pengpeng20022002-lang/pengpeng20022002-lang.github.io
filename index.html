@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>圓與圓的位置關係互動演示</title>
+    <style>
+        body {
+            font-family: "Microsoft JhengHei", Arial, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            text-align: center;
+            max-width: 800px;
+            width: 100%;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            background-color: #007bff;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        button.active {
+            background-color: #004494;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        canvas {
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            background-color: #fff;
+            cursor: move; /* 提示可以拖動 */
+            touch-action: none; /* 防止手機上捲動頁面 */
+        }
+
+        .info-panel {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e9ecef;
+            border-radius: 8px;
+            text-align: left;
+            font-family: monospace;
+            font-size: 16px;
+            line-height: 1.6;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 5px 10px;
+            background-color: #28a745;
+            color: white;
+            border-radius: 4px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .math-highlight {
+            color: #d63384;
+            font-weight: bold;
+        }
+        
+        .instruction {
+            color: #666;
+            font-size: 14px;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>圓與圓的位置關係</h1>
+
+    <div class="container">
+        <p class="instruction">💡 您可以直接點擊下方按鈕，或是<b>用滑鼠拖曳藍色的小圓</b>來改變位置。</p>
+        
+        <div class="controls">
+            <button onclick="setState('separation')">外離</button>
+            <button onclick="setState('external-tangency')">外切</button>
+            <button onclick="setState('intersection')">相交</button>
+            <button onclick="setState('internal-tangency')">內切</button>
+            <button onclick="setState('inclusion')">內含</button>
+            <button onclick="setState('concentric')">同心圓</button>
+        </div>
+
+        <canvas id="canvas" width="600" height="400"></canvas>
+
+        <div class="info-panel">
+            <div id="statusText" class="status-badge">當前狀態：計算中...</div>
+            <div id="mathInfo"></div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const statusText = document.getElementById('statusText');
+        const mathInfo = document.getElementById('mathInfo');
+
+        // 定義兩個圓
+        // 大圓 (固定在中間)
+        const circleA = {
+            x: 300,
+            y: 200,
+            r: 100,
+            color: 'rgba(255, 99, 71, 0.3)', // 紅色半透明
+            borderColor: 'rgba(255, 99, 71, 1)'
+        };
+
+        // 小圓 (可移動)
+        const circleB = {
+            x: 500, // 初始位置：外離
+            y: 200,
+            r: 60,
+            color: 'rgba(30, 144, 255, 0.5)', // 藍色半透明
+            borderColor: 'rgba(30, 144, 255, 1)'
+        };
+
+        let isDragging = false;
+
+        // 繪製函數
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. 畫連心線
+            ctx.beginPath();
+            ctx.moveTo(circleA.x, circleA.y);
+            ctx.lineTo(circleB.x, circleB.y);
+            ctx.strokeStyle = '#888';
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 2. 畫圓 A (大圓)
+            drawCircle(circleA, "O1 (R)");
+            
+            // 3. 畫圓 B (小圓)
+            drawCircle(circleB, "O2 (r)");
+
+            // 4. 畫圓心點
+            drawPoint(circleA.x, circleA.y, 'red');
+            drawPoint(circleB.x, circleB.y, 'blue');
+
+            // 5. 更新數據與狀態文字
+            updateInfo();
+        }
+
+        function drawCircle(c, label) {
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+            ctx.fillStyle = c.color;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = c.borderColor;
+            ctx.stroke();
+
+            // 標籤
+            ctx.fillStyle = '#000';
+            ctx.font = '14px Arial';
+            ctx.fillText(label, c.x - 15, c.y - c.r - 10);
+        }
+
+        function drawPoint(x, y, color) {
+            ctx.beginPath();
+            ctx.arc(x, y, 4, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+        }
+
+        // 計算並更新資訊
+        function updateInfo() {
+            const dx = circleA.x - circleB.x;
+            const dy = circleA.y - circleB.y;
+            const d = Math.sqrt(dx * dx + dy * dy); // 連心線長
+            const R = circleA.r;
+            const r = circleB.r;
+
+            const sumRr = R + r;
+            const diffRr = Math.abs(R - r);
+
+            // 判斷狀態
+            let state = "";
+            let relation = "";
+            let colorClass = "#6c757d"; // 預設灰
+
+            // 容許些微誤差 (為了讓滑鼠拖曳時容易選中切點)
+            const epsilon = 2; 
+
+            if (d < epsilon && d > -epsilon) {
+                state = "同心圓 (Concentric)";
+                relation = `d = 0`;
+                colorClass = "#6f42c1"; // 紫
+            } else if (Math.abs(d - diffRr) < epsilon) {
+                state = "內切 (Internal Tangency)";
+                relation = `d = R - r`;
+                colorClass = "#ffc107"; // 黃
+            } else if (d < diffRr) {
+                state = "內含 (Inclusion)";
+                relation = `d < R - r`;
+                colorClass = "#17a2b8"; // 藍綠
+            } else if (Math.abs(d - sumRr) < epsilon) {
+                state = "外切 (External Tangency)";
+                relation = `d = R + r`;
+                colorClass = "#28a745"; // 綠
+            } else if (d > sumRr) {
+                state = "外離 (Separation)";
+                relation = `d > R + r`;
+                colorClass = "#dc3545"; // 紅
+            } else {
+                state = "相交 (Intersection)";
+                relation = `R - r < d < R + r`;
+                colorClass = "#fd7e14"; // 橘
+            }
+
+            // 更新 UI
+            statusText.textContent = state;
+            statusText.style.backgroundColor = colorClass;
+
+            mathInfo.innerHTML = `
+                連心線長 (d) &nbsp;= ${d.toFixed(1)} <br>
+                半徑和 (R+r) = ${sumRr} <br>
+                半徑差 (R-r) = ${diffRr} <br>
+                <span class="math-highlight">數學關係： ${relation}</span>
+            `;
+        }
+
+        // 按鈕控制邏輯
+        function setState(type) {
+            const R = circleA.r;
+            const r = circleB.r;
+            // 為了方便，我們只改變 X 軸位置
+            
+            let newDist = 0;
+
+            switch(type) {
+                case 'separation':
+                    newDist = R + r + 50; // d > R+r
+                    break;
+                case 'external-tangency':
+                    newDist = R + r;      // d = R+r
+                    break;
+                case 'intersection':
+                    newDist = (R + r + Math.abs(R-r)) / 2; // 取中間值
+                    break;
+                case 'internal-tangency':
+                    newDist = R - r;      // d = R-r
+                    break;
+                case 'inclusion':
+                    newDist = (R - r) / 2; // d < R-r
+                    break;
+                case 'concentric':
+                    newDist = 0;          // d = 0
+                    break;
+            }
+
+            // 動畫或直接設置位置
+            circleB.x = circleA.x + newDist;
+            circleB.y = circleA.y;
+            draw();
+        }
+
+        // 滑鼠/觸控 拖曳邏輯
+        function getMousePos(evt) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: evt.clientX - rect.left,
+                y: evt.clientY - rect.top
+            };
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            const pos = getMousePos(e);
+            const dist = Math.sqrt((pos.x - circleB.x)**2 + (pos.y - circleB.y)**2);
+            if (dist <= circleB.r) {
+                isDragging = true;
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                const pos = getMousePos(e);
+                circleB.x = pos.x;
+                circleB.y = pos.y;
+                draw();
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+        
+        // 初始繪製
+        draw();
+
+    </script>
+</body>
+</html>
